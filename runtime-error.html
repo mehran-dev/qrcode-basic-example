@@ -66,6 +66,11 @@
         background: white;
         border-radius: 12px;
         padding: 16px;
+        overflow: auto;
+      }
+      #qrcode img,
+      #qrcode canvas {
+        display: block;
       }
       .step {
         margin-top: 14px;
@@ -141,10 +146,6 @@
             <option value="Q">Q - زیاد</option>
             <option value="H" selected>H - خیلی زیاد</option>
           </select>
-
-          <div class="note">
-            این نسخه QR واقعی و استاندارد می‌سازد و باید با گوشی قابل اسکن باشد.
-          </div>
         </div>
 
         <div class="card">
@@ -167,20 +168,13 @@
           </div>
 
           <div class="step">
-            <h3>۴) ماتریس نهایی QR (نمایش ساده سیاه/سفید)</h3>
+            <h3>۴) ماتریس نهایی QR (نمایش ساده)</h3>
             <div id="matrixView" class="matrix"></div>
-          </div>
-
-          <div class="note">
-            نکته: این بخش پایین، نمایش آموزشیِ مسیر «متن → بایت → باینری →
-            ماتریس» است. Decode واقعی QR شامل جزئیات بیشتری مثل mode bits، mask،
-            ECC و Reed-Solomon است.
           </div>
         </div>
       </div>
     </div>
 
-    <!-- کتابخانه استاندارد QR -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
     <script>
@@ -199,34 +193,59 @@
         return bytes.map((b) => b.toString(2).padStart(8, "0")).join(" ");
       }
 
-      function renderMatrixFromCanvas(canvas) {
+      function getCorrectLevel(level) {
+        if (level === "L") return QRCode.CorrectLevel.L;
+        if (level === "M") return QRCode.CorrectLevel.M;
+        if (level === "Q") return QRCode.CorrectLevel.Q;
+        return QRCode.CorrectLevel.H;
+      }
+
+      function renderMatrixFromImage() {
+        const target = qrEl.querySelector("img, canvas");
+        if (!target) return;
+
+        const canvas = document.createElement("canvas");
         const ctx = canvas.getContext("2d");
-        const { width, height } = canvas;
-        const img = ctx.getImageData(0, 0, width, height).data;
 
-        // برای نمایش آموزشی، ماتریس را downsample می‌کنیم
-        const count = 33;
-        matrixViewEl.innerHTML = "";
-        matrixViewEl.style.gridTemplateColumns = `repeat(${count}, 10px)`;
+        const drawAndSample = () => {
+          const w = target.width || target.naturalWidth || 256;
+          const h = target.height || target.naturalHeight || 256;
 
-        for (let y = 0; y < count; y++) {
-          for (let x = 0; x < count; x++) {
-            const px = Math.floor(((x + 0.5) * width) / count);
-            const py = Math.floor(((y + 0.5) * height) / count);
-            const idx = (py * width + px) * 4;
-            const r = img[idx];
-            const g = img[idx + 1];
-            const b = img[idx + 2];
-            const avg = (r + g + b) / 3;
+          canvas.width = w;
+          canvas.height = h;
+          ctx.drawImage(target, 0, 0, w, h);
 
-            const cell = document.createElement("div");
-            cell.className = "cell" + (avg < 128 ? " black" : "");
-            matrixViewEl.appendChild(cell);
+          const img = ctx.getImageData(0, 0, w, h).data;
+          const count = 33;
+
+          matrixViewEl.innerHTML = "";
+          matrixViewEl.style.gridTemplateColumns = `repeat(${count}, 10px)`;
+
+          for (let y = 0; y < count; y++) {
+            for (let x = 0; x < count; x++) {
+              const px = Math.floor(((x + 0.5) * w) / count);
+              const py = Math.floor(((y + 0.5) * h) / count);
+              const idx = (py * w + px) * 4;
+              const r = img[idx];
+              const g = img[idx + 1];
+              const b = img[idx + 2];
+              const avg = (r + g + b) / 3;
+
+              const cell = document.createElement("div");
+              cell.className = "cell" + (avg < 128 ? " black" : "");
+              matrixViewEl.appendChild(cell);
+            }
           }
+        };
+
+        if (target.tagName.toLowerCase() === "img" && !target.complete) {
+          target.onload = drawAndSample;
+        } else {
+          drawAndSample();
         }
       }
 
-      async function updateQR() {
+      function updateQR() {
         const text = textEl.value.trim() || " ";
         const size = parseInt(sizeEl.value, 10);
         const ecc = eccEl.value;
@@ -240,27 +259,16 @@
 
         qrEl.innerHTML = "";
 
-        try {
-          const canvas = document.createElement("canvas");
-          await QRCode.toCanvas(canvas, text, {
-            width: size,
-            margin: 2,
-            errorCorrectionLevel: ecc,
-            color: {
-              dark: "#000000",
-              light: "#FFFFFF",
-            },
-          });
+        new QRCode(qrEl, {
+          text: text,
+          width: size,
+          height: size,
+          correctLevel: getCorrectLevel(ecc),
+        });
 
-          qrEl.appendChild(canvas);
-          metaEl.textContent = `Size: ${size}px | ECC: ${ecc} | UTF-8 bytes: ${bytes.length}`;
+        metaEl.textContent = `Size: ${size}px | ECC: ${ecc} | UTF-8 bytes: ${bytes.length}`;
 
-          renderMatrixFromCanvas(canvas);
-        } catch (err) {
-          qrEl.innerHTML =
-            '<div style="color:red;background:white;padding:20px;border-radius:8px;">خطا در تولید QR</div>';
-          metaEl.textContent = err.message || String(err);
-        }
+        setTimeout(renderMatrixFromImage, 100);
       }
 
       textEl.addEventListener("input", updateQR);
@@ -268,6 +276,11 @@
       eccEl.addEventListener("change", updateQR);
 
       updateQR();
+      window.setQrText = function (url) {
+        textEl.value = url;
+        updateQR();
+      };
+      setQrText("https://google.com");
     </script>
   </body>
 </html>
