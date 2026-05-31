@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QR</title>
+    <style>
+      body {
+        font-family: tahoma, sans-serif;
+        padding: 24px;
+      }
+      #qrcode {
+        width: 256px;
+        height: 256px;
+      }
+      input {
+        width: min(520px, 100%);
+        padding: 10px;
+        font-size: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <input id="txt" value="https://example.com/menu" />
+    <div id="qrcode"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+      const el = document.getElementById("qrcode");
+      const input = document.getElementById("txt");
+
+      const qr = new QRCode(el, {
+        text: input.value,
+        width: 256,
+        height: 256,
+        correctLevel: QRCode.CorrectLevel.H,
+      });
+
+      input.addEventListener("input", () => {
+        qr.clear();
+        qr.makeCode(input.value || " ");
+      });
+    </script>
+  </body>
+</html>
